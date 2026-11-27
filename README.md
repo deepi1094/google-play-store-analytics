@@ -1,43 +1,162 @@
-# Task 1: Data Cleaning & Visualization (Google Play Store Apps)
+# Google Play Store Analytics
 
-Thiranex Data Science Internship, Task 1.
+An end-to-end data science project on **9,660 Android apps** from the Google Play Store. It takes a raw, messy scrape and builds a clean, analysis-ready dataset; later stages use it for predictive modeling, exploratory analysis and a domain case study.
+
+![Dashboard](reports/figures/01_cleaning/13_dashboard.png)
+
+---
+
+## Project roadmap
+
+| Stage | Focus | Status | Deliverable |
+|---|---|---|---|
+| **01 · Data Cleaning & Visualization** | repair, type, de-duplicate, validate and impute the raw data; first visual report | ✅ Complete | [`notebooks/01_data_cleaning_and_visualization.ipynb`](notebooks/01_data_cleaning_and_visualization.ipynb) |
+| 02 · Predictive Modeling | supervised models (Linear Regression, Decision Tree, Random Forest) with ROC / confusion-matrix evaluation | 🔜 Planned | `notebooks/02_*` |
+| 03 · Exploratory Data Analysis | statistical summaries, correlations and drivers of ratings and installs | 🔜 Planned | `notebooks/03_*` |
+| 04 · Domain Case Study | end-to-end analysis of one market segment, with conclusions | 🔜 Planned | `notebooks/04_*` |
+
+Every stage starts from the same clean data via `src.cleaning.load_clean()`, so results stay reproducible and consistent.
+
+---
 
 ## Dataset
-`data/googleplaystore.csv`: Google Play Store Apps (Kaggle, Lavanya Gupta, 2018 scrape). 10,841 rows × 13 columns.
 
-## What the notebook does
-| Step | Problem | Fix |
+| | |
+|---|---|
+| **Source** | [Google Play Store Apps](https://www.kaggle.com/datasets/lava18/google-play-store-apps), Kaggle (Lavanya Gupta) |
+| **Collected** | web scrape of the Play Store, last app update in the data: August 2018 |
+| **Raw size** | 10,841 rows × 13 columns (`data/raw/googleplaystore.csv`) |
+| **Clean size** | 9,660 unique apps × 24 columns (`data/processed/googleplaystore_cleaned.csv`) |
+
+Raw columns: `App, Category, Rating, Reviews, Size, Installs, Type, Price, Content Rating, Genres, Last Updated, Current Ver, Android Ver`.
+
+---
+
+## Stage 01: Data cleaning
+
+### Data-quality problems found
+
+| Problem | Evidence in the raw data |
+|---|---|
+| Corrupted row | one record shifted one column left (`Category = "1.9"`, `Rating = 19`) |
+| Duplicates | 483 exact duplicate rows; 1,181 repeated app names in total |
+| Numbers stored as text | `"19M"`, `"201k"`, `"10,000+"`, `"$4.99"`, `"3.0M"` |
+| Mixed units | app size in MB and KB, or `"Varies with device"` |
+| Missing values | 1,474 ratings (13.6 %), plus `Type`, `Content Rating`, version fields |
+| Text dates | `"January 7, 2018"` |
+| Inconsistent labels | `ART_AND_DESIGN`; multi-valued genres such as `Art & Design;Pretend Play` |
+| Extreme values | "I'm rich" novelty apps priced at $399.99 |
+
+### Cleaning pipeline
+
+1. **Load as text.** Every column is read as a string, so pandas can't silently coerce types around a broken row.
+2. **Repair the corrupted row.** Its values are shifted back into the right columns instead of deleting the row.
+3. **Parse types.** Sizes become `Size_MB` (KB ÷ 1024), install bands and reviews become integers, prices become float USD, and dates become `datetime`. `Min_Android` is extracted from `"4.0.3 and up"`.
+4. **Standardise labels.** Categories are converted to title case, a primary genre and genre count are derived, and the one missing `Type` is inferred from `Price`.
+5. **De-duplicate.** Exact copies are dropped first. Then, for apps captured several times, the snapshot with the most reviews (the latest) is kept.
+6. **Validate.** Ratings stay in 1–5; prices, sizes and dates are checked. Reviews are compared against the *upper end* of each install band (`10,000+` means 10k–50k), so no valid rows are lost.
+7. **Impute with evidence.** Missing ratings are concentrated in low-install apps (50 % of apps with ≤1K installs have no rating). They're filled with the median for the same **category × install band**, and a `Rating_Imputed` flag is kept. Values that are absent by design (`"Varies with device"`) stay missing, with a flag.
+8. **Handle outliers.** Paid-app prices above the IQR fence ($10.24) are flagged in `Price_Outlier` rather than deleted. Installs and reviews are heavy-tailed by nature, so they're analysed on a log scale instead of being trimmed.
+9. **Engineer features.** Adds `Install_Bucket`, `Days_Since_Update`, `Update_Year`, `Reviews_per_Install` and `Est_Revenue_USD`.
+
+### Before and after
+
+| Metric | Raw | Clean |
 |---|---|---|
-| Corrupted row | 1 row shifted one column left (Rating = 19) | shifted back, category marked UNKNOWN |
-| Types | `19M`, `201k`, `10,000+`, `$4.99`, `3.0M`, text dates | parsed to MB / int / USD / datetime |
-| Labels | `ART_AND_DESIGN`, multi-valued `Genres` | title case, primary genre + genre count |
-| Duplicates | 483 exact + 698 repeat snapshots of the same app | dropped; kept the snapshot with the most reviews |
-| Validation | reviews vs installs, rating 1–5, prices, dates | checked against install *bucket* ranges; nothing invalid left |
-| Missing | 1,463 ratings (50% of apps with ≤1K installs) | median by category × install bucket, with a `Rating_Imputed` flag |
-| Outliers | "I'm rich" apps at $399.99 | IQR-flagged (`Price_Outlier`), not deleted |
-| Features | none | days since update, update year, install bucket, reviews per install, est. revenue |
+| Rows | 10,841 | 9,660 |
+| Exact duplicate rows | 483 | 0 |
+| Repeated app names | 1,181 | 0 |
+| Corrupted rows | 1 | 0 |
+| Unintended missing cells | 1,487 | 0 |
+| Out-of-range ratings | 1 | 0 |
+| Column types | all text | int · float · datetime · bool · category |
 
-Result: **10,841 → 9,660 clean rows, 24 typed columns, 0 unintended missing cells.**
+### Visual report
 
-## Files
-- `Data_Cleaning_and_Visualization.ipynb`: the full notebook, executed
-- `Data_Cleaning_and_Visualization.html`: the same notebook, viewable in a browser
-- `outputs/googleplaystore_cleaned.csv`: the cleaned dataset
-- `outputs/data_dictionary.csv`: column types and examples
-- `outputs/figures/`: 13 charts, including `13_dashboard.png`
-- `build_notebook.py`: regenerates the notebook
+| | |
+|---|---|
+| ![Missing ratings vs installs](reports/figures/01_cleaning/02_missing_rating_vs_installs.png) | ![Price outliers](reports/figures/01_cleaning/03_price_outliers.png) |
+| ![Installs by category](reports/figures/01_cleaning/06_installs_by_category.png) | ![Rating by category](reports/figures/01_cleaning/08_rating_by_category.png) |
+| ![Reviews and installs vs rating](reports/figures/01_cleaning/09_reviews_installs_vs_rating.png) | ![Correlation](reports/figures/01_cleaning/12_correlation.png) |
 
-## Run it
-Locally:
-```bash
-uv venv && uv pip install pandas numpy matplotlib seaborn jupyter
-jupyter notebook Data_Cleaning_and_Visualization.ipynb
+All 13 figures are in [`reports/figures/01_cleaning/`](reports/figures/01_cleaning/). A full rendered copy of the notebook is in [`reports/01_data_cleaning_report.html`](reports/01_data_cleaning_report.html).
+
+---
+
+## Clean dataset schema
+
+| Column | Type | Description |
+|---|---|---|
+| `App` | text | app name (unique) |
+| `Category` / `Primary_Genre` / `Genres` | text | store category, first listed genre, all genres |
+| `Genre_Count` | int | number of genres listed |
+| `Type` / `Price` | text / float | Free or Paid; price in USD |
+| `Price_Outlier` | bool | price above the IQR fence for paid apps |
+| `Rating` / `Rating_Imputed` | float / bool | 1–5 star rating; `True` if the rating was imputed |
+| `Reviews` / `Installs` | int | review count; lower bound of the install band |
+| `Install_Bucket` | category | ≤1K · 1K–100K · 100K–10M · >10M |
+| `Reviews_per_Install` | float | engagement ratio |
+| `Size_MB` / `Size_Varies` | float / bool | app size; `True` if the size varies with device |
+| `Content_Rating` | text | Everyone, Teen, Mature 17+, … |
+| `Last_Updated` / `Update_Year` / `Days_Since_Update` | date / int / int | update recency |
+| `Current_Ver` / `Android_Ver` / `Min_Android` | text / text / float | version info; minimum Android as a number |
+| `Est_Revenue_USD` | float | `Price × Installs`, a rough upper bound for paid apps |
+
+The full dictionary, with dtypes and examples, is in `data/processed/data_dictionary.csv`.
+
+---
+
+## Repository structure
+
 ```
-Or upload the notebook and `data/googleplaystore.csv` to Google Colab.
+google-play-store-analytics/
+├── data/
+│   ├── raw/                  # original Kaggle CSV (never modified)
+│   └── processed/            # cleaned dataset + data dictionary
+├── notebooks/
+│   └── 01_data_cleaning_and_visualization.ipynb
+├── reports/
+│   ├── figures/01_cleaning/  # exported charts
+│   └── 01_data_cleaning_report.html
+├── src/
+│   └── cleaning.py           # reusable cleaning pipeline
+├── requirements.txt
+└── README.md
+```
 
-## Still to do (by Deepika)
-1. Run the notebook top to bottom and read every explanation cell.
-2. Fill in the two **✍️ Your turn** cells (key findings and reflections) in your own words.
-3. Push the folder to a public GitHub repo.
-4. Write a public LinkedIn post: what you did, 2–3 chart screenshots (the dashboard is the best one), tag **@Thiranex**, and use `#Thiranex #Internship #DataScience`.
-5. On the dashboard, click Task 1 → **Submit Work** and paste the link.
+---
+
+## Getting started
+
+```bash
+git clone https://github.com/deepi1094/google-play-store-analytics.git
+cd google-play-store-analytics
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Rebuild the clean dataset from the raw CSV:
+
+```bash
+python -m src.cleaning
+```
+
+Use it in any notebook or script:
+
+```python
+from src.cleaning import load_clean
+df = load_clean()
+```
+
+Or open `notebooks/01_data_cleaning_and_visualization.ipynb` in Jupyter or Google Colab to walk through every step.
+
+---
+
+## Tech stack
+Python · pandas · NumPy · Matplotlib · Seaborn · Jupyter
+
+## Author
+**Deepika Manikandan**, Data Science Intern at Thiranex · [GitHub @deepi1094](https://github.com/deepi1094)
+
+## Acknowledgements
+Dataset by Lavanya Gupta on Kaggle. Built as part of the Thiranex Data Science virtual internship.
