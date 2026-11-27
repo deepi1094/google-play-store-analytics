@@ -1,0 +1,25 @@
+column,dtype,non_null,example
+App,str,9660,Photo Editor & Candy Camera & Grid & ScrapBook
+Category,str,9660,Art & Design
+Primary_Genre,object,9660,Art & Design
+Genres,str,9660,Art & Design
+Genre_Count,int64,9660,1
+Type,str,9660,Free
+Price,float64,9660,0.0
+Price_Outlier,bool,9660,False
+Rating,float64,9660,4.1
+Rating_Imputed,bool,9660,False
+Reviews,Int64,9660,159
+Installs,Int64,9660,10000
+Install_Bucket,category,9660,1K–100K
+Reviews_per_Install,float64,9645,0.0159
+Size_MB,float64,8432,19.0
+Size_Varies,bool,9660,False
+Content_Rating,str,9660,Everyone
+Last_Updated,datetime64[us],9660,2018-01-07 00:00:00
+Update_Year,int32,9660,2018
+Days_Since_Update,int64,9660,213
+Current_Ver,str,9660,1.0.0
+Android_Ver,str,9660,4.0.3 and up
+Min_Android,float64,8667,4.0
+Est_Revenue_USD,float64,9660,0.0
