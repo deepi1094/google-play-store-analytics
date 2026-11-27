@@ -71,6 +71,19 @@ Raw columns: `App, Category, Rating, Reviews, Size, Installs, Type, Price, Conte
 | Out-of-range ratings | 1 | 0 |
 | Column types | all text | int · float · datetime · bool · category |
 
+### Key findings
+
+| # | Finding | Evidence |
+|---|---|---|
+| 1 | Crowded categories aren't the most installed | Family has 19% of apps; Game has 18% of installs; Communication averages ~35M installs per app |
+| 2 | Free apps reach 100× more users | median installs 100K (free) vs 1K (paid); paid apps rate only slightly higher (4.26★ vs 4.17★) |
+| 3 | Ratings become more reliable as apps grow | rating std 0.84 for ≤1K installs vs 0.21 for >10M |
+| 4 | Recently updated apps rate better | 4.23★ (updated within 6 months) vs 4.05★ (2+ years) |
+| 5 | Category shifts ratings moderately | Art & Design 4.36★ (best) vs Dating 3.98★ (worst) |
+| 6 | Popularity doesn't predict rating | installs–reviews ρ = 0.97, but rating–installs ρ ≈ −0.10 |
+
+The full discussion, with recommendations for developers, is at the end of the notebook.
+
 ### Visual report
 
 | | |
