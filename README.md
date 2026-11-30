@@ -1,6 +1,8 @@
 # Google Play Store Analytics
 
-An end-to-end data science project on **9,660 Android apps** from the Google Play Store. It takes a raw, messy scrape and builds a clean, analysis-ready dataset; later stages use it for predictive modeling, exploratory analysis and a domain case study.
+[![tests](https://github.com/deepi1094/google-play-store-analytics/actions/workflows/tests.yml/badge.svg)](https://github.com/deepi1094/google-play-store-analytics/actions/workflows/tests.yml)
+
+An end-to-end data science project on **9,656 Android apps** from the Google Play Store. It takes a raw, messy scrape and builds a clean, analysis-ready dataset; later stages use it for predictive modeling, exploratory analysis and a domain case study.
 
 ![Dashboard](reports/figures/01_cleaning/13_dashboard.png)
 
@@ -11,7 +13,7 @@ An end-to-end data science project on **9,660 Android apps** from the Google Pla
 | Stage | Focus | Status | Deliverable |
 |---|---|---|---|
 | **01 · Data Cleaning & Visualization** | repair, type, de-duplicate, validate and impute the raw data; first visual report | ✅ Complete | [`notebooks/01_data_cleaning_and_visualization.ipynb`](notebooks/01_data_cleaning_and_visualization.ipynb) |
-| **02 · Predictive Modeling** | predict which apps reach 1M+ installs: Logistic Regression, Decision Tree, Random Forest, plus Linear Regression on log-installs | ✅ Complete | [`notebooks/02_predictive_modeling.ipynb`](notebooks/02_predictive_modeling.ipynb) |
+| **02 · Predictive Modeling** | predict which apps reach 1M+ installs: Logistic Regression, Decision Tree, Random Forest, Gradient Boosting (ROC-AUC 0.875), plus Linear Regression on log-installs | ✅ Complete | [`notebooks/02_predictive_modeling.ipynb`](notebooks/02_predictive_modeling.ipynb) |
 | 03 · Exploratory Data Analysis | statistical summaries, correlations and drivers of ratings and installs | 🔜 Planned | `notebooks/03_*` |
 | 04 · Domain Case Study | end-to-end analysis of one market segment, with conclusions | 🔜 Planned | `notebooks/04_*` |
 
@@ -26,7 +28,7 @@ Every stage starts from the same clean data via `src.cleaning.load_clean()`, so 
 | **Source** | [Google Play Store Apps](https://www.kaggle.com/datasets/lava18/google-play-store-apps), Kaggle (Lavanya Gupta) |
 | **Collected** | web scrape of the Play Store, last app update in the data: August 2018 |
 | **Raw size** | 10,841 rows × 13 columns (`data/raw/googleplaystore.csv`) |
-| **Clean size** | 9,660 unique apps × 24 columns (`data/processed/googleplaystore_cleaned.csv`) |
+| **Clean size** | 9,656 unique apps × 24 columns (`data/processed/googleplaystore_cleaned.csv`) |
 
 Raw columns: `App, Category, Rating, Reviews, Size, Installs, Type, Price, Content Rating, Genres, Last Updated, Current Ver, Android Ver`.
 
@@ -39,12 +41,12 @@ Raw columns: `App, Category, Rating, Reviews, Size, Installs, Type, Price, Conte
 | Problem | Evidence in the raw data |
 |---|---|
 | Corrupted row | one record shifted one column left (`Category = "1.9"`, `Rating = 19`) |
-| Duplicates | 483 exact duplicate rows; 1,181 repeated app names in total |
+| Duplicates | 483 exact duplicate rows; 1,181 repeated app names; 4 case-variant names (`AppLock` / `Applock`) |
 | Numbers stored as text | `"19M"`, `"201k"`, `"10,000+"`, `"$4.99"`, `"3.0M"` |
 | Mixed units | app size in MB and KB, or `"Varies with device"` |
 | Missing values | 1,474 ratings (13.6 %), plus `Type`, `Content Rating`, version fields |
 | Text dates | `"January 7, 2018"` |
-| Inconsistent labels | `ART_AND_DESIGN`; multi-valued genres such as `Art & Design;Pretend Play` |
+| Inconsistent labels | `ART_AND_DESIGN`; multi-valued genres such as `Art & Design;Pretend Play`; stray whitespace in app names |
 | Extreme values | "I'm rich" novelty apps priced at $399.99 |
 
 ### Cleaning pipeline
@@ -52,8 +54,8 @@ Raw columns: `App, Category, Rating, Reviews, Size, Installs, Type, Price, Conte
 1. **Load as text.** Every column is read as a string, so pandas can't silently coerce types around a broken row.
 2. **Repair the corrupted row.** Its values are shifted back into the right columns instead of deleting the row.
 3. **Parse types.** Sizes become `Size_MB` (KB ÷ 1024), install bands and reviews become integers, prices become float USD, and dates become `datetime`. `Min_Android` is extracted from `"4.0.3 and up"`.
-4. **Standardise labels.** Categories are converted to title case, a primary genre and genre count are derived, and the one missing `Type` is inferred from `Price`.
-5. **De-duplicate.** Exact copies are dropped first. Then, for apps captured several times, the snapshot with the most reviews (the latest) is kept.
+4. **Standardise labels.** App names are trimmed, categories are converted to title case, a primary genre and genre count are derived, and the one missing `Type` is inferred from `Price`.
+5. **De-duplicate.** Exact copies are dropped first. Then, for apps captured several times, the snapshot with the most reviews (the latest) is kept. Finally, case variants of one listing (same name ignoring case, same category and install band) are merged. Different apps that only share a name are kept.
 6. **Validate.** Ratings stay in 1–5; prices, sizes and dates are checked. Reviews are compared against the *upper end* of each install band (`10,000+` means 10k–50k), so no valid rows are lost.
 7. **Impute with evidence.** Missing ratings are concentrated in low-install apps (50 % of apps with ≤1K installs have no rating). They're filled with the median for the same **category × install band**, and a `Rating_Imputed` flag is kept. Values that are absent by design (`"Varies with device"`) stay missing, with a flag.
 8. **Handle outliers.** Paid-app prices above the IQR fence ($10.24) are flagged in `Price_Outlier` rather than deleted. Installs and reviews are heavy-tailed by nature, so they're analysed on a log scale instead of being trimmed.
@@ -63,7 +65,7 @@ Raw columns: `App, Category, Rating, Reviews, Size, Installs, Type, Price, Conte
 
 | Metric | Raw | Clean |
 |---|---|---|
-| Rows | 10,841 | 9,660 |
+| Rows | 10,841 | 9,656 |
 | Exact duplicate rows | 483 | 0 |
 | Repeated app names | 1,181 | 0 |
 | Corrupted rows | 1 | 0 |
@@ -98,38 +100,40 @@ All 13 figures are in [`reports/figures/01_cleaning/`](reports/figures/01_cleani
 
 ## Stage 02: Predictive modeling
 
-**Question:** can an app's store listing alone (category, price, size, audience, update recency) predict whether it reaches **1,000,000+ installs**? 35.2 % of apps do.
+**Question:** can an app's store listing alone (price, category, genre, size, version, update recency) predict whether it reaches **1,000,000+ installs**? 35.2 % of apps do.
 
 ### Method
-- **Leakage removed.** `Reviews` alone scores ROC-AUC 0.987 because reviews are a *result* of installs, so it's excluded, along with the install-derived columns and the imputed ratings. Only 10 honest listing-level features remain ([`src/modeling.py`](src/modeling.py)).
+- **Leakage removed.** `Reviews` alone scores ROC-AUC 0.987 because reviews are a *result* of installs, so it's excluded, along with the install-derived columns and the imputed ratings.
+- **Features.** 15 listing-level features ([`src/modeling.py`](src/modeling.py)), including engineered ones: version number, "varies with device" flags, name length, non-Latin name, and primary genre. Missing values are median-imputed with indicator columns.
 - **Split.** Stratified 80/20 train/test split. The test set is used once, at the end.
-- **Models.** A majority-class baseline, Logistic Regression (scaled, class-balanced), and a Decision Tree and Random Forest each tuned with 5-fold grid search on ROC-AUC.
-- **Evaluation.** Accuracy, precision, recall, F1 and ROC-AUC; confusion matrices; ROC and precision-recall curves; permutation importance; a decision threshold tuned on out-of-fold predictions; a train-vs-test over-fitting check.
+- **Models.** A majority-class baseline, Logistic Regression (scaled, class-balanced), and a Decision Tree, Random Forest and Histogram Gradient Boosting, each tuned with 5-fold grid search on ROC-AUC. **The final model is selected on cross-validation, not on the test set.**
+- **Evaluation.** Accuracy, precision, recall, F1 and ROC-AUC with **bootstrap 95 % confidence intervals**; confusion matrices; ROC and precision-recall curves; **probability calibration**; permutation importance; a decision threshold tuned on out-of-fold predictions; a train-vs-test over-fitting check.
 
 ### Results (held-out test set, 1,932 apps)
 
-| Model | Accuracy | Precision | Recall | F1 | ROC-AUC |
-|---|---|---|---|---|---|
-| Baseline (always "<1M") | 0.648 | – | 0.000 | – | 0.500 |
-| Logistic Regression | 0.738 | 0.612 | 0.699 | 0.652 | 0.806 |
-| Decision Tree | 0.721 | 0.579 | 0.762 | 0.658 | 0.809 |
-| **Random Forest** | **0.779** | **0.674** | **0.721** | **0.697** | **0.847** |
+| Model | CV ROC-AUC | Accuracy | Precision | Recall | F1 | Test ROC-AUC (95 % CI) |
+|---|---|---|---|---|---|---|
+| Baseline (always "<1M") | – | 0.648 | – | 0.000 | – | 0.500 |
+| Logistic Regression | 0.836 | 0.762 | 0.647 | 0.715 | 0.679 | 0.832 (0.815–0.852) |
+| Decision Tree | 0.800 | 0.756 | 0.653 | 0.657 | 0.655 | 0.804 (0.783–0.824) |
+| Random Forest | 0.871 | 0.810 | 0.776 | 0.647 | 0.706 | 0.879 (0.864–0.894) |
+| **Gradient Boosting (final)** | **0.871** | **0.807** | **0.769** | **0.647** | **0.703** | **0.875 (0.860–0.891)** |
 
-At the tuned threshold of 0.40, the Random Forest finds **78 % of future hits** (recall 0.778, precision 0.637). Cross-validated AUC is 0.847 ± 0.006.
+**Final model:** Gradient Boosting at a tuned threshold of 0.40 gives **accuracy 0.810, precision 0.726, recall 0.737 and F1 0.731**. It's statistically tied with Random Forest, but it's 80× smaller (0.1 MB vs 8 MB), over-fits less (train–test gap 0.05 vs 0.12), and its probabilities are well calibrated.
 
 | | |
 |---|---|
 | ![ROC and PR curves](reports/figures/02_modeling/05_roc_pr_curves.png) | ![Confusion matrices](reports/figures/02_modeling/04_confusion_matrices.png) |
-| ![Permutation importance](reports/figures/02_modeling/06_permutation_importance.png) | ![Popular share by category](reports/figures/02_modeling/08_popular_rate_by_category.png) |
+| ![Permutation importance](reports/figures/02_modeling/06_permutation_importance.png) | ![Calibration](reports/figures/02_modeling/11_calibration.png) |
 
 ### Key findings
-1. **Update recency is the top driver.** Shuffling `Days_Since_Update` costs 0.085 AUC.
-2. **Category comes next.** The share of 1M+ apps ranges from 84 % (Entertainment) to 5 % (Medical).
-3. **Paid apps rarely scale.** 2.9 % of paid apps reach 1M+ installs, against 37.9 % of free apps.
-4. **Genre tags and content rating barely matter.** Each costs less than 0.01 AUC when shuffled.
-5. **Exact install counts are much harder to predict.** On log-installs, Linear Regression scores R² 0.28 and Random Forest 0.40.
+1. **Price is the strongest driver.** Only 2.9 % of paid apps reach 1M+ installs, against 37.9 % of free apps.
+2. **Update recency and genre come next.** Inside *Family*, only 9 % of Education apps are popular, against 57 % of Strategy games, so the primary genre beats the broad category.
+3. **Mature products win.** The share of popular apps rises from 21 % (version 0–1) to 52 % (version 10+).
+4. **Feature engineering paid off.** Cross-validated AUC rose from 0.846 to 0.871.
+5. **Exact install counts are harder to predict.** On log-installs, Linear Regression scores R² 0.35 and Random Forest 0.48.
 
-The trained model is saved as [`models/popularity_random_forest.joblib`](models/) (pipeline + threshold). The full analysis is in [`reports/02_predictive_modeling_report.html`](reports/02_predictive_modeling_report.html).
+The trained pipeline, with its threshold and test metrics, is saved as [`models/popularity_gradient_boosting.joblib`](models/). The full analysis is in [`reports/02_predictive_modeling_report.html`](reports/02_predictive_modeling_report.html).
 
 ---
 
@@ -167,7 +171,7 @@ google-play-store-analytics/
 │   ├── 01_data_cleaning_and_visualization.ipynb
 │   └── 02_predictive_modeling.ipynb
 ├── models/
-│   └── popularity_random_forest.joblib
+│   └── popularity_gradient_boosting.joblib
 ├── reports/
 │   ├── figures/01_cleaning/  # stage 01 charts
 │   ├── figures/02_modeling/  # stage 02 charts
@@ -176,6 +180,8 @@ google-play-store-analytics/
 ├── src/
 │   ├── cleaning.py           # reusable cleaning pipeline
 │   └── modeling.py           # features, target and preprocessing
+├── tests/                    # pytest suite for cleaning and modeling
+├── .github/workflows/        # CI: runs the tests on every push
 ├── requirements.txt
 └── README.md
 ```
@@ -206,11 +212,17 @@ df = load_clean()
 
 Or open the notebooks in `notebooks/` (in order) with Jupyter or Google Colab to walk through every step.
 
+Run the test suite (25 checks: parsing, duplicates, value ranges, leakage, model loading):
+
+```bash
+pip install pytest && pytest -q
+```
+
 Load the trained popularity model:
 
 ```python
 import joblib
-bundle = joblib.load("models/popularity_random_forest.joblib")
+bundle = joblib.load("models/popularity_gradient_boosting.joblib")
 proba = bundle["model"].predict_proba(X)[:, 1]          # X built with src.modeling.make_dataset
 popular = proba >= bundle["threshold"]
 ```
@@ -218,7 +230,7 @@ popular = proba >= bundle["threshold"]
 ---
 
 ## Tech stack
-Python · pandas · NumPy · scikit-learn · Matplotlib · Seaborn · Jupyter
+Python · pandas · NumPy · scikit-learn · Matplotlib · Seaborn · Jupyter · pytest · GitHub Actions
 
 ## Author
 **Deepika Manikandan**, Data Science Intern at Thiranex · [GitHub @deepi1094](https://github.com/deepi1094)

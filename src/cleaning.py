@@ -73,6 +73,7 @@ def _parse_types(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _standardise_labels(df: pd.DataFrame) -> pd.DataFrame:
+    df["App"] = df["App"].str.strip().str.replace(r"\s+", " ", regex=True)
     df["Category"] = df["Category"].str.replace("_", " ").str.title().str.replace(" And ", " & ")
     df["Primary_Genre"] = df["Genres"].str.split(";").str[0]
     df["Genre_Count"] = df["Genres"].str.count(";") + 1
@@ -82,9 +83,12 @@ def _standardise_labels(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _deduplicate(df: pd.DataFrame) -> pd.DataFrame:
-    """Drop exact copies, then keep the snapshot with the most reviews for each app."""
+    """Drop exact copies, then keep the snapshot with the most reviews for each app (and its case variants)."""
     df = df.drop_duplicates()
-    return df.sort_values("Reviews", ascending=False).drop_duplicates(subset="App", keep="first").sort_index()
+    df = df.sort_values("Reviews", ascending=False).drop_duplicates(subset="App", keep="first")
+    # Case variants of one listing ("AppLock" / "Applock"): same name ignoring case, same category and install band
+    key = [df["App"].str.lower(), df["Category"], df["Installs"]]
+    return df[~df.groupby(key).cumcount().gt(0)].sort_index()
 
 
 def _impute(df: pd.DataFrame) -> pd.DataFrame:
