@@ -14,7 +14,7 @@ An end-to-end data science project on **9,656 Android apps** from the Google Pla
 |---|---|---|---|
 | **01 · Data Cleaning & Visualization** | repair, type, de-duplicate, validate and impute the raw data; first visual report | ✅ Complete | [`notebooks/01_data_cleaning_and_visualization.ipynb`](notebooks/01_data_cleaning_and_visualization.ipynb) |
 | **02 · Predictive Modeling** | predict which apps reach 1M+ installs: Logistic Regression, Decision Tree, Random Forest, Gradient Boosting (ROC-AUC 0.875), plus Linear Regression on log-installs | ✅ Complete | [`notebooks/02_predictive_modeling.ipynb`](notebooks/02_predictive_modeling.ipynb) |
-| 03 · Exploratory Data Analysis | statistical summaries, correlations and drivers of ratings and installs | 🔜 Planned | `notebooks/03_*` |
+| **03 · Exploratory Data Analysis** | hypothesis tests with effect sizes on what drives installs and ratings, a market-concentration and category-opportunity analysis, and a written report | ✅ Complete | [`notebooks/03_exploratory_data_analysis.ipynb`](notebooks/03_exploratory_data_analysis.ipynb) · [report](reports/03_eda_report.md) |
 | 04 · Domain Case Study | end-to-end analysis of one market segment, with conclusions | 🔜 Planned | `notebooks/04_*` |
 
 Every stage starts from the same clean data via `src.cleaning.load_clean()`, so results stay reproducible and consistent.
@@ -137,6 +137,34 @@ The trained pipeline, with its threshold and test metrics, is saved as [`models/
 
 ---
 
+## Stage 03: Exploratory data analysis
+
+**Goal:** explain *why* some apps succeed. Seven research questions are each answered with a visual, a non-parametric test and an **effect size**, with Holm correction across all tests. Rating analyses use genuine ratings only (8,195 apps).
+
+📄 **Written report:** [`reports/03_eda_report.md`](reports/03_eda_report.md) (executive summary, findings, recommendations, limitations, test appendix)
+
+![EDA dashboard](reports/figures/03_eda/11_eda_dashboard.png)
+
+### Key findings
+| # | Finding | Evidence |
+|---|---|---|
+| 1 | **Winner-takes-most market** | Gini 0.93; top 1 % of apps hold 49.5 % of installs, the bottom 50 % hold 0.07 % |
+| 2 | **Maintenance is the #1 signal** | 57 % of apps updated in the last month reach 1M+ installs vs 19 % of apps idle 2+ years; also the top rating factor (ρ = −0.18) |
+| 3 | **Free beats paid on reach by 100×** | median installs 100K vs 1K (r = −0.50, the largest effect); paid apps rate only slightly higher (r = +0.16) |
+| 4 | **Paid sweet spot is $2–3** | 20× the median installs of $0.99 apps |
+| 5 | **Depth wins** | 1M+ share rises from 14 % (<5 MB) to 59 % (50–100 MB), and from 15 % (v0.x) to 51 % (v10+) |
+| 6 | **Under-served categories** | Entertainment, Education, Weather, House & Home: few apps, high demand per app. Medical and Business are crowded with low demand |
+| 7 | **Ratings are hard to move** | category explains ~3 % of rating variance; size and version have negligible links to rating |
+
+| | |
+|---|---|
+| ![Opportunity map](reports/figures/03_eda/03_category_opportunity_map.png) | ![Market concentration](reports/figures/03_eda/02_market_concentration.png) |
+| ![Update recency](reports/figures/03_eda/06_update_recency.png) | ![Key factors](reports/figures/03_eda/10_key_factors.png) |
+
+The full notebook is rendered in [`reports/03_exploratory_data_analysis_report.html`](reports/03_exploratory_data_analysis_report.html).
+
+---
+
 ## Clean dataset schema
 
 | Column | Type | Description |
@@ -169,17 +197,22 @@ google-play-store-analytics/
 │   └── processed/            # cleaned dataset + data dictionary
 ├── notebooks/
 │   ├── 01_data_cleaning_and_visualization.ipynb
-│   └── 02_predictive_modeling.ipynb
+│   ├── 02_predictive_modeling.ipynb
+│   └── 03_exploratory_data_analysis.ipynb
 ├── models/
 │   └── popularity_gradient_boosting.joblib
 ├── reports/
 │   ├── figures/01_cleaning/  # stage 01 charts
 │   ├── figures/02_modeling/  # stage 02 charts
+│   ├── figures/03_eda/       # stage 03 charts
+│   ├── 03_eda_report.md      # written EDA report
 │   ├── 01_data_cleaning_report.html
-│   └── 02_predictive_modeling_report.html
+│   ├── 02_predictive_modeling_report.html
+│   └── 03_exploratory_data_analysis_report.html
 ├── src/
 │   ├── cleaning.py           # reusable cleaning pipeline
-│   └── modeling.py           # features, target and preprocessing
+│   ├── modeling.py           # features, target and preprocessing
+│   └── stats.py              # hypothesis tests with effect sizes, Gini, bootstrap CIs
 ├── tests/                    # pytest suite for cleaning and modeling
 ├── .github/workflows/        # CI: runs the tests on every push
 ├── requirements.txt
@@ -212,7 +245,7 @@ df = load_clean()
 
 Or open the notebooks in `notebooks/` (in order) with Jupyter or Google Colab to walk through every step.
 
-Run the test suite (25 checks: parsing, duplicates, value ranges, leakage, model loading):
+Run the test suite (34 checks: parsing, duplicates, value ranges, leakage, model loading, statistical helpers):
 
 ```bash
 pip install pytest && pytest -q
@@ -230,7 +263,7 @@ popular = proba >= bundle["threshold"]
 ---
 
 ## Tech stack
-Python · pandas · NumPy · scikit-learn · Matplotlib · Seaborn · Jupyter · pytest · GitHub Actions
+Python · pandas · NumPy · SciPy · scikit-learn · Matplotlib · Seaborn · Jupyter · pytest · GitHub Actions
 
 ## Author
 **Deepika Manikandan**, Data Science Intern at Thiranex · [GitHub @deepi1094](https://github.com/deepi1094)
