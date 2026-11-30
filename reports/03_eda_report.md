@@ -41,8 +41,8 @@ Success isn't random. Across 12 hypothesis tests (all significant after Holm cor
 *Category opportunity map: supply vs demand per app*
 | Under-served (few apps, high demand) | Apps | Geo-mean installs | % 1M+ |
 |---|---|---|---|
-| Entertainment | 86 | ~2.2M | 84% |
-| Education | 106 | ~502K | 58% |
+| Entertainment | 87 | ~2.2M | 84% |
+| Education | 107 | ~505K | 58% |
 | Weather | 79 | ~322K | 53% |
 | House & Home | 73 | ~129K | 41% |
 
@@ -51,7 +51,7 @@ Success isn't random. Across 12 hypothesis tests (all significant after Holm cor
 | Medical | 395 | ~1.8K | 5% |
 | Business | 420 | ~2.2K | 16% |
 | Lifestyle | 369 | ~12.8K | 23% |
-| Family | 1,876 | ~36K | 30% |
+| Family | 1,873 | ~36K | 30% |
 
 Category is strongly linked to reaching 1M installs (χ², Cramér's V = 0.29) and to installs in general (Kruskal–Wallis ε² = 0.11, a medium effect).
 
@@ -137,17 +137,19 @@ The installs ranking matches the stage 02 model's permutation importance (price,
 
 | Q | Hypothesis | Test | Effect size | Magnitude |
 |---|---|---|---|---|
-| Q2 | Installs differ across categories | Kruskal–Wallis | ε² = 0.113 | medium |
-| Q2 | Share of 1M+ apps depends on category | χ² | V = 0.294 | small–medium |
-| Q3 | Paid apps rate differently from free | Mann–Whitney U | r = +0.160 | small |
-| Q3 | Paid apps get fewer installs | Mann–Whitney U | r = −0.498 | medium–large |
-| Q4 | Ratings differ across categories | Kruskal–Wallis | ε² = 0.029 | small |
-| Q5 | Days since update vs installs | Spearman | ρ = −0.332 | medium |
-| Q5 | Days since update vs rating | Spearman | ρ = −0.182 | small |
+| Q2 | Installs differ across categories | Kruskal–Wallis | ε² = +0.114 | medium |
+| Q2 | Share of 1M+ apps depends on category | χ² | V = +0.294 | small |
+| Q3 | Paid apps rate differently from free apps | Mann–Whitney U | r = +0.160 | small |
+| Q3 | Paid apps get fewer installs | Mann–Whitney U | r = -0.498 | medium |
+| Q4 | Ratings differ across categories | Kruskal–Wallis | ε² = +0.030 | small |
+| Q5 | Days since update vs installs | Spearman | ρ = -0.332 | medium |
+| Q5 | Days since update vs rating | Spearman | ρ = -0.182 | small |
 | Q6 | App size vs installs | Spearman | ρ = +0.310 | medium |
 | Q6 | App size vs rating | Spearman | ρ = +0.050 | negligible |
-| Q6 | Major version vs installs | Spearman | ρ = +0.285 | small–medium |
-| Q6 | Content rating vs 1M+ installs | χ² | V = 0.121 | small |
+| Q6 | Major version vs installs | Spearman | ρ = +0.285 | small |
+| Q6 | Content rating vs 1M+ installs | χ² | V = +0.121 | small |
 | Q6 | Name length vs installs | Spearman | ρ = +0.198 | small |
 
-All 12 tests have Holm-adjusted p < 0.001. Effect-size conventions: |r|, |ρ|, V: 0.1 small / 0.3 medium / 0.5 large; ε²: 0.01 / 0.08 / 0.26.
+All 12 tests have Holm-adjusted p < 0.05. Effect-size conventions: |r|, |ρ|, V: 0.1 small / 0.3 medium / 0.5 large; ε²: 0.01 / 0.08 / 0.26.
+
+*This report is generated from `reports/metrics/03_eda.json`, so the appendix always matches the notebook output.*

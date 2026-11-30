@@ -1,0 +1,83 @@
+{
+  "final_model": "Gradient Boosting",
+  "threshold": 0.35,
+  "popular_share": 0.3518,
+  "test_size": 1932,
+  "cv_roc_auc": {
+    "Logistic Regression": 0.836,
+    "Decision Tree": 0.801,
+    "Random Forest": 0.874,
+    "Gradient Boosting": 0.871
+  },
+  "test": {
+    "Baseline": {
+      "Accuracy": 0.648,
+      "Precision": 0.0,
+      "Recall": 0.0,
+      "F1": 0.0,
+      "ROC-AUC": 0.5
+    },
+    "Logistic Regression": {
+      "Accuracy": 0.759,
+      "Precision": 0.645,
+      "Recall": 0.703,
+      "F1": 0.673,
+      "ROC-AUC": 0.835
+    },
+    "Decision Tree": {
+      "Accuracy": 0.755,
+      "Precision": 0.648,
+      "Recall": 0.666,
+      "F1": 0.657,
+      "ROC-AUC": 0.809
+    },
+    "Random Forest": {
+      "Accuracy": 0.812,
+      "Precision": 0.785,
+      "Recall": 0.643,
+      "F1": 0.707,
+      "ROC-AUC": 0.877
+    },
+    "Gradient Boosting": {
+      "Accuracy": 0.805,
+      "Precision": 0.76,
+      "Recall": 0.653,
+      "F1": 0.703,
+      "ROC-AUC": 0.876
+    }
+  },
+  "test_ci": {
+    "Logistic Regression": {
+      "Test ROC-AUC": 0.835,
+      "95% CI low": 0.816,
+      "95% CI high": 0.854
+    },
+    "Decision Tree": {
+      "Test ROC-AUC": 0.809,
+      "95% CI low": 0.789,
+      "95% CI high": 0.828
+    },
+    "Random Forest": {
+      "Test ROC-AUC": 0.877,
+      "95% CI low": 0.861,
+      "95% CI high": 0.892
+    },
+    "Gradient Boosting": {
+      "Test ROC-AUC": 0.876,
+      "95% CI low": 0.86,
+      "95% CI high": 0.891
+    }
+  },
+  "tuned": {
+    "Accuracy": 0.804,
+    "Precision": 0.703,
+    "Recall": 0.768,
+    "F1": 0.734,
+    "ROC-AUC": 0.876
+  },
+  "regression_r2": {
+    "Linear Regression": 0.35,
+    "Random Forest Regressor": 0.49
+  },
+  "reviews_alone_auc": 0.987
+}

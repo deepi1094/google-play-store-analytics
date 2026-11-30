@@ -80,3 +80,29 @@ def test_size_missing_only_when_varies(df):
 def test_imputed_flag_marks_every_filled_rating(raw, df):
     assert df["Rating_Imputed"].sum() > 1_000
     assert df.loc[df["Rating_Imputed"], "Rating"].notna().all()
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_result_independent_of_input_row_order(raw, df, seed):
+    shuffled = clean(raw.sample(frac=1, random_state=seed).reset_index(drop=True))
+    a = df.set_index("App").sort_index()
+    b = shuffled.set_index("App").sort_index()
+    assert a.index.equals(b.index)
+    assert a["Category"].equals(b["Category"])
+    assert a["Reviews"].equals(b["Reviews"])
+
+
+def test_family_overlay_never_wins_a_tie(df):
+    """Apps tied across a real category and 'Family' keep the real category."""
+    chosen = df.set_index("App")["Category"]
+    for app, expected in {"Candy Bomb": "Game", "Learn C++": "Education", "YouTube Gaming": "Entertainment"}.items():
+        assert chosen[app] == expected
+
+
+def test_recency_uses_fixed_reference_date(raw, df):
+    subset = clean(raw.head(2_000))
+    # compare the same snapshot of each app (a subset can hold an older snapshot than the full data)
+    merged = subset.merge(df, on=["App", "Reviews", "Last_Updated"], suffixes=("_sub", "_full"))
+    assert len(merged) > 1_000
+    assert (merged["Days_Since_Update_sub"] == merged["Days_Since_Update_full"]).all()
+    assert df["Days_Since_Update"].min() == 0

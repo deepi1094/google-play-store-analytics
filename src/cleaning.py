@@ -29,6 +29,7 @@ COLUMN_ORDER = [
     "Current_Ver", "Android_Ver", "Min_Android", "Est_Revenue_USD",
 ]
 INSTALL_BINS = [-1, 1_000, 100_000, 10_000_000, np.inf]
+SCRAPE_DATE = pd.Timestamp("2018-08-08")   # latest "Last Updated" in the source: fixed reference for recency features
 INSTALL_LABELS = ["≤1K", "1K–100K", "100K–10M", ">10M"]
 
 
@@ -83,9 +84,21 @@ def _standardise_labels(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _deduplicate(df: pd.DataFrame) -> pd.DataFrame:
-    """Drop exact copies, then keep the snapshot with the most reviews for each app (and its case variants)."""
+    """Drop exact copies, then keep one row per app (and its case variants).
+
+    Preference order, fully deterministic regardless of input row order:
+      1. most reviews (latest snapshot)
+      2. most recent update
+      3. a specific category over "Family" (the Play Store's "Designed for Families"
+         overlay listing, not the app's primary category)
+      4. alphabetical category as a final tie-break
+    """
     df = df.drop_duplicates()
-    df = df.sort_values("Reviews", ascending=False).drop_duplicates(subset="App", keep="first")
+    df = (df.assign(_family=df["Category"].eq("Family"))
+            .sort_values(["Reviews", "Last Updated", "_family", "Category"],
+                         ascending=[False, False, True, True], kind="mergesort")
+            .drop(columns="_family")
+            .drop_duplicates(subset="App", keep="first"))
     # Case variants of one listing ("AppLock" / "Applock"): same name ignoring case, same category and install band
     key = [df["App"].str.lower(), df["Category"], df["Installs"]]
     return df[~df.groupby(key).cumcount().gt(0)].sort_index()
@@ -112,7 +125,7 @@ def _flag_price_outliers(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _engineer(df: pd.DataFrame) -> pd.DataFrame:
-    df["Days_Since_Update"] = (df["Last Updated"].max() - df["Last Updated"]).dt.days
+    df["Days_Since_Update"] = (SCRAPE_DATE - df["Last Updated"]).dt.days.clip(lower=0)
     df["Update_Year"] = df["Last Updated"].dt.year
     df["Est_Revenue_USD"] = (df["Price"] * df["Installs"].astype(float)).round(0)
     df["Reviews_per_Install"] = (df["Reviews"].astype(float)
@@ -131,10 +144,18 @@ def clean(raw: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def load_clean(path: Path | str = CLEAN_PATH) -> pd.DataFrame:
-    """Load the processed CSV with correct dtypes (runs the pipeline if it is missing)."""
-    path = Path(path)
+def _is_stale(path: Path) -> bool:
+    """Processed file is missing, or older than the raw data or this module."""
     if not path.exists():
+        return True
+    sources = [RAW_PATH, Path(__file__)]
+    return any(src.exists() and src.stat().st_mtime > path.stat().st_mtime for src in sources)
+
+
+def load_clean(path: Path | str = CLEAN_PATH) -> pd.DataFrame:
+    """Load the processed CSV with correct dtypes, rebuilding it first if it is missing or stale."""
+    path = Path(path)
+    if path == CLEAN_PATH and _is_stale(path):
         main()
     df = pd.read_csv(path, parse_dates=["Last_Updated"])
     df["Install_Bucket"] = pd.Categorical(df["Install_Bucket"], categories=INSTALL_LABELS, ordered=True)

@@ -1,0 +1,50 @@
+{
+  "gini": 0.93,
+  "top1_share": 0.495,
+  "top5_share": 0.817,
+  "top10_share": 0.881,
+  "bottom50_share": 0.0007,
+  "genuine_ratings": 8195,
+  "n_tests": 12,
+  "all_significant": true,
+  "update_popular_share": {
+    "\u22641 mo": 0.567,
+    "1\u20133 mo": 0.389,
+    "3\u20136 mo": 0.235,
+    "6\u201312 mo": 0.229,
+    "1\u20132 yr": 0.182,
+    "2+ yr": 0.187
+  },
+  "update_mean_rating": {
+    "\u22641 mo": 4.27,
+    "1\u20133 mo": 4.21,
+    "3\u20136 mo": 4.14,
+    "6\u201312 mo": 4.12,
+    "1\u20132 yr": 4.06,
+    "2+ yr": 4.05
+  },
+  "effects": {
+    "Installs differ across categories": 0.114,
+    "Share of 1M+ apps depends on category": 0.294,
+    "Paid apps rate differently from free apps": 0.16,
+    "Paid apps get fewer installs": -0.498,
+    "Ratings differ across categories": 0.03,
+    "Days since update vs installs": -0.332,
+    "Days since update vs rating": -0.182,
+    "App size vs installs": 0.31,
+    "App size vs rating": 0.05,
+    "Major version vs installs": 0.285,
+    "Content rating vs 1M+ installs": 0.121,
+    "Name length vs installs": 0.198
+  },
+  "opportunity_top": [
+    "Entertainment",
+    "Weather",
+    "Comics",
+    "Education"
+  ],
+  "crowded": [
+    "Business",
+    "Medical"
+  ]
+}

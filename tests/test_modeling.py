@@ -1,5 +1,4 @@
 import numpy as np
-import pandas as pd
 import pytest
 
 from src.cleaning import load_clean
@@ -65,8 +64,9 @@ def test_gradient_boosting_trains_and_predicts(data):
 
 
 def test_saved_model_loads_and_scores(data):
-    import joblib
     from pathlib import Path
+
+    import joblib
     path = next(Path(__file__).resolve().parents[1].joinpath("models").glob("popularity_*.joblib"))
     bundle = joblib.load(path)
     X, _ = data

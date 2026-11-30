@@ -1,0 +1,11 @@
+{
+  "raw_rows": 10841,
+  "clean_rows": 9656,
+  "exact_duplicates": 483,
+  "extra_snapshots": 698,
+  "case_variants": 4,
+  "imputed_ratings": 1461,
+  "genuine_ratings": 8195,
+  "columns": 24,
+  "free_share": 0.9221
+}

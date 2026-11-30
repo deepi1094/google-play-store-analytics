@@ -55,11 +55,11 @@ Raw columns: `App, Category, Rating, Reviews, Size, Installs, Type, Price, Conte
 2. **Repair the corrupted row.** Its values are shifted back into the right columns instead of deleting the row.
 3. **Parse types.** Sizes become `Size_MB` (KB ÷ 1024), install bands and reviews become integers, prices become float USD, and dates become `datetime`. `Min_Android` is extracted from `"4.0.3 and up"`.
 4. **Standardise labels.** App names are trimmed, categories are converted to title case, a primary genre and genre count are derived, and the one missing `Type` is inferred from `Price`.
-5. **De-duplicate.** Exact copies are dropped first. Then, for apps captured several times, the snapshot with the most reviews (the latest) is kept. Finally, case variants of one listing (same name ignoring case, same category and install band) are merged. Different apps that only share a name are kept.
+5. **De-duplicate.** Exact copies are dropped first. Then, for apps captured several times, the snapshot with the most reviews (the latest) is kept. Ties are broken deterministically: most recent update, then a specific category over *Family* (Google's "Designed for Families" overlay). Finally, case variants of one listing (same name ignoring case, same category and install band) are merged. Different apps that only share a name are kept. The result doesn't depend on the input row order, and a test checks that.
 6. **Validate.** Ratings stay in 1–5; prices, sizes and dates are checked. Reviews are compared against the *upper end* of each install band (`10,000+` means 10k–50k), so no valid rows are lost.
 7. **Impute with evidence.** Missing ratings are concentrated in low-install apps (50 % of apps with ≤1K installs have no rating). They're filled with the median for the same **category × install band**, and a `Rating_Imputed` flag is kept. Values that are absent by design (`"Varies with device"`) stay missing, with a flag.
 8. **Handle outliers.** Paid-app prices above the IQR fence ($10.24) are flagged in `Price_Outlier` rather than deleted. Installs and reviews are heavy-tailed by nature, so they're analysed on a log scale instead of being trimmed.
-9. **Engineer features.** Adds `Install_Bucket`, `Days_Since_Update`, `Update_Year`, `Reviews_per_Install` and `Est_Revenue_USD`.
+9. **Engineer features.** Adds `Install_Bucket`, `Days_Since_Update` (measured from the fixed scrape date 2018-08-08, so it never shifts with the subset of data passed in), `Update_Year`, `Reviews_per_Install` and `Est_Revenue_USD`.
 
 ### Before and after
 
@@ -79,7 +79,7 @@ Raw columns: `App, Category, Rating, Reviews, Size, Installs, Type, Price, Conte
 |---|---|---|
 | 1 | Crowded categories aren't the most installed | Family has 19% of apps; Game has 18% of installs; Communication averages ~35M installs per app |
 | 2 | Free apps reach 100× more users | median installs 100K (free) vs 1K (paid); paid apps rate only slightly higher (4.26★ vs 4.17★) |
-| 3 | Ratings become more reliable as apps grow | rating std 0.84 for ≤1K installs vs 0.21 for >10M |
+| 3 | Ratings become more reliable as apps grow | rating std 0.84 for ≤1K installs vs 0.22 for >10M |
 | 4 | Recently updated apps rate better | 4.23★ (updated within 6 months) vs 4.05★ (2+ years) |
 | 5 | Category shifts ratings moderately | Art & Design 4.36★ (best) vs Dating 3.98★ (worst) |
 | 6 | Popularity doesn't predict rating | installs–reviews ρ = 0.97, but rating–installs ρ ≈ −0.10 |
@@ -94,7 +94,7 @@ The full discussion, with recommendations for developers, is at the end of the n
 | ![Installs by category](reports/figures/01_cleaning/06_installs_by_category.png) | ![Rating by category](reports/figures/01_cleaning/08_rating_by_category.png) |
 | ![Reviews and installs vs rating](reports/figures/01_cleaning/09_reviews_installs_vs_rating.png) | ![Correlation](reports/figures/01_cleaning/12_correlation.png) |
 
-All 13 figures are in [`reports/figures/01_cleaning/`](reports/figures/01_cleaning/). A full rendered copy of the notebook is in [`reports/01_data_cleaning_report.html`](reports/01_data_cleaning_report.html).
+All 13 figures are in [`reports/figures/01_cleaning/`](reports/figures/01_cleaning/). A full rendered copy of the notebook is in [`reports/01_data_cleaning_and_visualization_report.html`](reports/01_data_cleaning_and_visualization_report.html).
 
 ---
 
@@ -106,7 +106,7 @@ All 13 figures are in [`reports/figures/01_cleaning/`](reports/figures/01_cleani
 - **Leakage removed.** `Reviews` alone scores ROC-AUC 0.987 because reviews are a *result* of installs, so it's excluded, along with the install-derived columns and the imputed ratings.
 - **Features.** 15 listing-level features ([`src/modeling.py`](src/modeling.py)), including engineered ones: version number, "varies with device" flags, name length, non-Latin name, and primary genre. Missing values are median-imputed with indicator columns.
 - **Split.** Stratified 80/20 train/test split. The test set is used once, at the end.
-- **Models.** A majority-class baseline, Logistic Regression (scaled, class-balanced), and a Decision Tree, Random Forest and Histogram Gradient Boosting, each tuned with 5-fold grid search on ROC-AUC. **The final model is selected on cross-validation, not on the test set.**
+- **Models.** A majority-class baseline, Logistic Regression (scaled, class-balanced), and a Decision Tree, Random Forest and Histogram Gradient Boosting, each tuned with 5-fold grid search on ROC-AUC. **The final model is selected on cross-validation with the one-standard-error rule, never on the test set.**
 - **Evaluation.** Accuracy, precision, recall, F1 and ROC-AUC with **bootstrap 95 % confidence intervals**; confusion matrices; ROC and precision-recall curves; **probability calibration**; permutation importance; a decision threshold tuned on out-of-fold predictions; a train-vs-test over-fitting check.
 
 ### Results (held-out test set, 1,932 apps)
@@ -114,12 +114,12 @@ All 13 figures are in [`reports/figures/01_cleaning/`](reports/figures/01_cleani
 | Model | CV ROC-AUC | Accuracy | Precision | Recall | F1 | Test ROC-AUC (95 % CI) |
 |---|---|---|---|---|---|---|
 | Baseline (always "<1M") | – | 0.648 | – | 0.000 | – | 0.500 |
-| Logistic Regression | 0.836 | 0.762 | 0.647 | 0.715 | 0.679 | 0.832 (0.815–0.852) |
-| Decision Tree | 0.800 | 0.756 | 0.653 | 0.657 | 0.655 | 0.804 (0.783–0.824) |
-| Random Forest | 0.871 | 0.810 | 0.776 | 0.647 | 0.706 | 0.879 (0.864–0.894) |
-| **Gradient Boosting (final)** | **0.871** | **0.807** | **0.769** | **0.647** | **0.703** | **0.875 (0.860–0.891)** |
+| Logistic Regression | 0.836 | 0.759 | 0.645 | 0.703 | 0.673 | 0.835 (0.816–0.854) |
+| Decision Tree | 0.801 | 0.755 | 0.648 | 0.666 | 0.657 | 0.809 (0.789–0.828) |
+| Random Forest | 0.874 | 0.812 | 0.785 | 0.643 | 0.707 | 0.877 (0.861–0.892) |
+| **Gradient Boosting (final)** | **0.871** | **0.805** | **0.760** | **0.653** | **0.703** | **0.876 (0.860–0.891)** |
 
-**Final model:** Gradient Boosting at a tuned threshold of 0.40 gives **accuracy 0.810, precision 0.726, recall 0.737 and F1 0.731**. It's statistically tied with Random Forest, but it's 80× smaller (0.1 MB vs 8 MB), over-fits less (train–test gap 0.05 vs 0.12), and its probabilities are well calibrated.
+**Model selection.** Random Forest and Gradient Boosting are statistically tied: the CV gap is smaller than one standard error, and the test CIs overlap. The **one-standard-error rule** picks the simpler model, Gradient Boosting. It's ~120× smaller (0.17 MB vs 20 MB), over-fits less (train–test gap 0.07 vs 0.12), and its probabilities are well calibrated. At the tuned threshold of 0.35 it reaches **accuracy 0.804, precision 0.703, recall 0.768 and F1 0.734**: it finds 77 % of future hits. Details are in the [model card](models/README.md).
 
 | | |
 |---|---|
@@ -127,11 +127,11 @@ All 13 figures are in [`reports/figures/01_cleaning/`](reports/figures/01_cleani
 | ![Permutation importance](reports/figures/02_modeling/06_permutation_importance.png) | ![Calibration](reports/figures/02_modeling/11_calibration.png) |
 
 ### Key findings
-1. **Price is the strongest driver.** Only 2.9 % of paid apps reach 1M+ installs, against 37.9 % of free apps.
-2. **Update recency and genre come next.** Inside *Family*, only 9 % of Education apps are popular, against 57 % of Strategy games, so the primary genre beats the broad category.
-3. **Mature products win.** The share of popular apps rises from 21 % (version 0–1) to 52 % (version 10+).
-4. **Feature engineering paid off.** Cross-validated AUC rose from 0.846 to 0.871.
-5. **Exact install counts are harder to predict.** On log-installs, Linear Regression scores R² 0.35 and Random Forest 0.48.
+1. **Four drivers of almost equal weight:** price, primary genre, size and update recency (each costs ~0.06 AUC when shuffled).
+2. **Paid apps rarely scale.** 2.9 % of paid apps reach 1M+ installs, against 37.9 % of free apps.
+3. **Genre beats category.** Inside *Family*, only 9 % of Education apps are popular, against 57 % of Strategy games.
+4. **Mature products win.** The share of popular apps rises from 21 % (version 0–1) to 52 % (version 10+).
+5. **Exact install counts are harder to predict.** On log-installs, Linear Regression scores R² 0.35 and Random Forest 0.49.
 
 The trained pipeline, with its threshold and test metrics, is saved as [`models/popularity_gradient_boosting.joblib`](models/). The full analysis is in [`reports/02_predictive_modeling_report.html`](reports/02_predictive_modeling_report.html).
 
@@ -148,7 +148,7 @@ The trained pipeline, with its threshold and test metrics, is saved as [`models/
 ### Key findings
 | # | Finding | Evidence |
 |---|---|---|
-| 1 | **Winner-takes-most market** | Gini 0.93; top 1 % of apps hold 49.5 % of installs, the bottom 50 % hold 0.07 % |
+| 1 | **Winner-takes-most market** | Gini 0.93; top 1 % of apps hold 49.5% of installs, the bottom 50 % hold 0.07 % |
 | 2 | **Maintenance is the #1 signal** | 57 % of apps updated in the last month reach 1M+ installs vs 19 % of apps idle 2+ years; also the top rating factor (ρ = −0.18) |
 | 3 | **Free beats paid on reach by 100×** | median installs 100K vs 1K (r = −0.50, the largest effect); paid apps rate only slightly higher (r = +0.16) |
 | 4 | **Paid sweet spot is $2–3** | 20× the median installs of $0.99 apps |
@@ -200,21 +200,25 @@ google-play-store-analytics/
 │   ├── 02_predictive_modeling.ipynb
 │   └── 03_exploratory_data_analysis.ipynb
 ├── models/
-│   └── popularity_gradient_boosting.joblib
+│   ├── popularity_gradient_boosting.joblib
+│   └── README.md             # model card
 ├── reports/
 │   ├── figures/01_cleaning/  # stage 01 charts
 │   ├── figures/02_modeling/  # stage 02 charts
 │   ├── figures/03_eda/       # stage 03 charts
 │   ├── 03_eda_report.md      # written EDA report
-│   ├── 01_data_cleaning_report.html
+│   ├── metrics/              # key results as JSON (checked against the docs by tests)
+│   ├── 01_data_cleaning_and_visualization_report.html
 │   ├── 02_predictive_modeling_report.html
 │   └── 03_exploratory_data_analysis_report.html
 ├── src/
 │   ├── cleaning.py           # reusable cleaning pipeline
 │   ├── modeling.py           # features, target and preprocessing
 │   └── stats.py              # hypothesis tests with effect sizes, Gini, bootstrap CIs
-├── tests/                    # pytest suite for cleaning and modeling
-├── .github/workflows/        # CI: runs the tests on every push
+├── tests/                    # pytest: cleaning, modeling, statistics, docs-vs-results
+├── .github/workflows/        # CI: lint, tests, and end-to-end notebook execution
+├── Makefile                  # make data | test | lint | notebooks | reports | all
+├── pyproject.toml            # project metadata, pytest and ruff config
 ├── requirements.txt
 └── README.md
 ```
@@ -245,10 +249,13 @@ df = load_clean()
 
 Or open the notebooks in `notebooks/` (in order) with Jupyter or Google Colab to walk through every step.
 
-Run the test suite (34 checks: parsing, duplicates, value ranges, leakage, model loading, statistical helpers):
+Run the test suite and lint:
 
 ```bash
-pip install pytest && pytest -q
+make install   # or: pip install -r requirements.txt pytest ruff
+make test      # 43 tests
+make lint
+make all       # rebuild data, re-run every notebook, export reports, lint, test
 ```
 
 Load the trained popularity model:
@@ -262,8 +269,14 @@ popular = proba >= bundle["threshold"]
 
 ---
 
+## Quality & reproducibility
+- **Deterministic pipeline.** Fixed seeds, a fixed reference date, and order-independent de-duplication, all verified by tests.
+- **No leakage.** Leaky columns are excluded by design, and a test fails if one is ever added to the feature list.
+- **Docs can't drift.** Every notebook writes its key results to `reports/metrics/*.json`, and `tests/test_docs.py` fails if the README or reports quote a number the code no longer produces.
+- **CI on every push.** Lint, unit tests, and a full end-to-end run of all three notebooks.
+
 ## Tech stack
-Python · pandas · NumPy · SciPy · scikit-learn · Matplotlib · Seaborn · Jupyter · pytest · GitHub Actions
+Python · pandas · NumPy · SciPy · scikit-learn · Matplotlib · Seaborn · Jupyter · pytest · ruff · GitHub Actions
 
 ## Author
 **Deepika Manikandan**, Data Science Intern at Thiranex · [GitHub @deepi1094](https://github.com/deepi1094)
