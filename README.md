@@ -11,7 +11,7 @@ An end-to-end data science project on **9,660 Android apps** from the Google Pla
 | Stage | Focus | Status | Deliverable |
 |---|---|---|---|
 | **01 · Data Cleaning & Visualization** | repair, type, de-duplicate, validate and impute the raw data; first visual report | ✅ Complete | [`notebooks/01_data_cleaning_and_visualization.ipynb`](notebooks/01_data_cleaning_and_visualization.ipynb) |
-| 02 · Predictive Modeling | supervised models (Linear Regression, Decision Tree, Random Forest) with ROC / confusion-matrix evaluation | 🔜 Planned | `notebooks/02_*` |
+| **02 · Predictive Modeling** | predict which apps reach 1M+ installs: Logistic Regression, Decision Tree, Random Forest, plus Linear Regression on log-installs | ✅ Complete | [`notebooks/02_predictive_modeling.ipynb`](notebooks/02_predictive_modeling.ipynb) |
 | 03 · Exploratory Data Analysis | statistical summaries, correlations and drivers of ratings and installs | 🔜 Planned | `notebooks/03_*` |
 | 04 · Domain Case Study | end-to-end analysis of one market segment, with conclusions | 🔜 Planned | `notebooks/04_*` |
 
@@ -96,6 +96,43 @@ All 13 figures are in [`reports/figures/01_cleaning/`](reports/figures/01_cleani
 
 ---
 
+## Stage 02: Predictive modeling
+
+**Question:** can an app's store listing alone (category, price, size, audience, update recency) predict whether it reaches **1,000,000+ installs**? 35.2 % of apps do.
+
+### Method
+- **Leakage removed.** `Reviews` alone scores ROC-AUC 0.987 because reviews are a *result* of installs, so it's excluded, along with the install-derived columns and the imputed ratings. Only 10 honest listing-level features remain ([`src/modeling.py`](src/modeling.py)).
+- **Split.** Stratified 80/20 train/test split. The test set is used once, at the end.
+- **Models.** A majority-class baseline, Logistic Regression (scaled, class-balanced), and a Decision Tree and Random Forest each tuned with 5-fold grid search on ROC-AUC.
+- **Evaluation.** Accuracy, precision, recall, F1 and ROC-AUC; confusion matrices; ROC and precision-recall curves; permutation importance; a decision threshold tuned on out-of-fold predictions; a train-vs-test over-fitting check.
+
+### Results (held-out test set, 1,932 apps)
+
+| Model | Accuracy | Precision | Recall | F1 | ROC-AUC |
+|---|---|---|---|---|---|
+| Baseline (always "<1M") | 0.648 | – | 0.000 | – | 0.500 |
+| Logistic Regression | 0.738 | 0.612 | 0.699 | 0.652 | 0.806 |
+| Decision Tree | 0.721 | 0.579 | 0.762 | 0.658 | 0.809 |
+| **Random Forest** | **0.779** | **0.674** | **0.721** | **0.697** | **0.847** |
+
+At the tuned threshold of 0.40, the Random Forest finds **78 % of future hits** (recall 0.778, precision 0.637). Cross-validated AUC is 0.847 ± 0.006.
+
+| | |
+|---|---|
+| ![ROC and PR curves](reports/figures/02_modeling/05_roc_pr_curves.png) | ![Confusion matrices](reports/figures/02_modeling/04_confusion_matrices.png) |
+| ![Permutation importance](reports/figures/02_modeling/06_permutation_importance.png) | ![Popular share by category](reports/figures/02_modeling/08_popular_rate_by_category.png) |
+
+### Key findings
+1. **Update recency is the top driver.** Shuffling `Days_Since_Update` costs 0.085 AUC.
+2. **Category comes next.** The share of 1M+ apps ranges from 84 % (Entertainment) to 5 % (Medical).
+3. **Paid apps rarely scale.** 2.9 % of paid apps reach 1M+ installs, against 37.9 % of free apps.
+4. **Genre tags and content rating barely matter.** Each costs less than 0.01 AUC when shuffled.
+5. **Exact install counts are much harder to predict.** On log-installs, Linear Regression scores R² 0.28 and Random Forest 0.40.
+
+The trained model is saved as [`models/popularity_random_forest.joblib`](models/) (pipeline + threshold). The full analysis is in [`reports/02_predictive_modeling_report.html`](reports/02_predictive_modeling_report.html).
+
+---
+
 ## Clean dataset schema
 
 | Column | Type | Description |
@@ -127,12 +164,18 @@ google-play-store-analytics/
 │   ├── raw/                  # original Kaggle CSV (never modified)
 │   └── processed/            # cleaned dataset + data dictionary
 ├── notebooks/
-│   └── 01_data_cleaning_and_visualization.ipynb
+│   ├── 01_data_cleaning_and_visualization.ipynb
+│   └── 02_predictive_modeling.ipynb
+├── models/
+│   └── popularity_random_forest.joblib
 ├── reports/
-│   ├── figures/01_cleaning/  # exported charts
-│   └── 01_data_cleaning_report.html
+│   ├── figures/01_cleaning/  # stage 01 charts
+│   ├── figures/02_modeling/  # stage 02 charts
+│   ├── 01_data_cleaning_report.html
+│   └── 02_predictive_modeling_report.html
 ├── src/
-│   └── cleaning.py           # reusable cleaning pipeline
+│   ├── cleaning.py           # reusable cleaning pipeline
+│   └── modeling.py           # features, target and preprocessing
 ├── requirements.txt
 └── README.md
 ```
@@ -161,12 +204,21 @@ from src.cleaning import load_clean
 df = load_clean()
 ```
 
-Or open `notebooks/01_data_cleaning_and_visualization.ipynb` in Jupyter or Google Colab to walk through every step.
+Or open the notebooks in `notebooks/` (in order) with Jupyter or Google Colab to walk through every step.
+
+Load the trained popularity model:
+
+```python
+import joblib
+bundle = joblib.load("models/popularity_random_forest.joblib")
+proba = bundle["model"].predict_proba(X)[:, 1]          # X built with src.modeling.make_dataset
+popular = proba >= bundle["threshold"]
+```
 
 ---
 
 ## Tech stack
-Python · pandas · NumPy · Matplotlib · Seaborn · Jupyter
+Python · pandas · NumPy · scikit-learn · Matplotlib · Seaborn · Jupyter
 
 ## Author
 **Deepika Manikandan**, Data Science Intern at Thiranex · [GitHub @deepi1094](https://github.com/deepi1094)
